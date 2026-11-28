@@ -55,6 +55,22 @@ details[open] summary::after{content:"▴"}
 .empty{color:var(--mut);font-size:15px}
 .lnk{color:var(--acc);margin-left:6px}
 [hidden]{display:none!important}
+.visit{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:#181c20}
+.visit summary{display:block;padding:12px;min-height:44px}
+.visit summary::after{content:none}
+.visit[open] summary{border-bottom:1px solid var(--line)}
+.vh{font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--mut)}
+.chip b{color:var(--ink)}.chip.bad b{color:var(--bad)}.chip.coolc b{color:#5aa9ff}.chip.hotc b{color:#ff7a59}.chip.warn{border-color:var(--bad)}
+.vbody{padding:4px 12px 12px}
+.dsec{margin-top:10px}
+.dt{font:600 15px "Barlow Condensed",sans-serif;color:var(--acc);margin-bottom:4px}
+.kvg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.kv span{color:var(--mut)}.kv b{font-weight:600;white-space:nowrap}
+.vnote{margin:0;font-size:15px}
+@media(max-width:420px){.kvg{grid-template-columns:minmax(0,1fr)}}
 .calcbox{border:1px solid var(--line);border-radius:10px;padding:12px 12px 0;margin:0 0 12px;background:#181c20}
 .cbt{font:600 17px "Barlow Condensed",sans-serif;margin:0 0 8px}
 .calc.cool,.coolc{color:#5aa9ff}.calc.hot,.hotc{color:#ff7a59}
@@ -90,6 +106,11 @@ details[open] summary::after{content:"▴"}
   </div>
   <datalist id="units"></datalist>
   <p class="msg" id="umsg"></p>
+</section>
+
+<section class="card">
+  <h2 id="htitle">Last visits</h2>
+  <div id="hist"><p class="empty">Open a unit to see its last 5 visits.</p></div>
 </section>
 
 <details class="card" id="prof">
@@ -206,10 +227,7 @@ details[open] summary::after{content:"▴"}
   </form>
 </section>
 
-<section class="card">
-  <h2 id="htitle">Last visits</h2>
-  <div id="hist"><p class="empty">Open a unit to see its last 5 visits.</p></div>
-</section>
+
 </div>
 </main>
 
@@ -296,16 +314,39 @@ function fillUnits(){
 
 function fillProfile(p){PF.forEach(k=>{$(k).value=p&&p[k]!=null?p[k]:''})}
 
+const DETAIL=[
+ ['Visit',[['date','Date'],['tech','Tech'],['reason','Reason'],['oat','Outdoor air','°F']]],
+ ['Refrigerant circuit',[['rtype','Refrigerant'],['suc','Suction pressure','psig'],['slt','Suction line temp','°F'],['sh','Superheat','°F'],['tsh','Target superheat','°F'],['dis','Liquid line pressure','psig'],['llt','Liquid line temp','°F'],['sc','Subcooling','°F'],['tsc','Target subcooling','°F']]],
+ ['Air',[['ra','Return','°F'],['sa','Supply','°F'],['_dt','']]],
+ ['Amps',[['ca','Compressor','A'],['cfa','Cond fan','A'],['ba','Blower','A'],['ia','Inducer fan','A']]],
+ ['Heating',[['gp','Manifold gas','in. WC'],['rise','Temp rise','°F'],['flame','Flame sensor','µA']]],
+ ['Maintenance',[['filters','Filters changed'],['beltc','Belt'],['radd','Refrigerant added','lb'],['watch','On watch list']]]
+];
 function renderHist(docs){
   if(!docs.length){$('hist').innerHTML='<p class="empty">No visits logged for this unit yet.</p>';return}
-  const c=(v,bad)=>'<td'+(bad?' class="bad"':'')+'>'+(v==null?'—':esc(v))+'</td>';
-  const rows=docs.map(v=>{
-    const heat=v.ra!=null&&v.sa!=null&&v.sa>v.ra;
-    const dt=v.ra!=null&&v.sa!=null?(heat?'+':'')+Math.abs(v.ra-v.sa).toFixed(1).replace(/\.0$/,''):null;
-    return '<tr><td>'+esc(v.date)+'<br><span class="note">'+esc(v.reason||'')+'</span></td>'+c(v.oat)+c(v.suc)+c(v.dis)+c(v.sh,flag.sh(v.sh))+c(v.sc,flag.sc(v.sc))+(dt==null?c(null):'<td class="'+(heat?'hotc':'coolc')+'">'+esc(dt)+(!heat&&flag.dt(num(dt))?' ⚠':'')+'</td>')+c(v.ca)+c(v.radd,v.radd>0)+'</tr>'+
-      (v.notes?'<tr><td colspan="9" class="note">'+esc(v.notes)+'</td></tr>':'');
+  const out=docs.map(v=>{
+    const has=v.ra!=null&&v.sa!=null,heat=has&&v.sa>v.ra,dt=has?+Math.abs(v.ra-v.sa).toFixed(1):null;
+    const chip=(lab,val,cls)=>val==null||val===''?'':'<span class="chip'+(cls?' '+cls:'')+'">'+esc(lab)+' <b>'+esc(val)+'</b></span>';
+    const chips=[
+      dt==null?'':chip(heat?'Heat rise':'Split',dt+'°',heat?'hotc':('coolc'+(flag.dt(dt)?' warn':''))),
+      chip('Superheat',v.sh,flag.sh(v.sh)?'bad':''),
+      chip('Subcooling',v.sc,flag.sc(v.sc)?'bad':''),
+      v.radd>0?chip('Ref added',v.radd+' lb','bad'):''
+    ].join('');
+    const secs=DETAIL.map(([title,fields])=>{
+      const cells=fields.map(([k,lab,unit])=>{
+        let val=v[k],cls='';
+        if(k==='_dt'){if(dt==null)return'';lab=heat?'Heat rise':'Cooling split';val=dt;unit='°F';cls=heat?'hotc':'coolc'}
+        if(typeof val==='boolean')val=val?'Yes':'No';
+        if(val==null||val==='')return'';
+        if(k==='sh'&&flag.sh(val)||k==='sc'&&flag.sc(val)||k==='flame'&&flag.flame(val)||k==='radd'&&val>0)cls='bad';
+        return '<div class="kv"><span>'+esc(lab)+'</span><b class="'+cls+'">'+esc(val)+(unit?' '+esc(unit):'')+'</b></div>';
+      }).join('');
+      return cells?'<div class="dsec"><div class="dt">'+esc(title)+'</div><div class="kvg">'+cells+'</div></div>':'';
+    }).join('');
+    return '<details class="visit"><summary><div class="vh"><b>'+esc(v.date)+'</b> · '+esc(v.reason||'Visit')+(v.watch?'<span class="watch">Watch</span>':'')+'</div><div class="chips">'+chips+'</div></summary><div class="vbody">'+secs+(v.notes?'<div class="dsec"><div class="dt">Notes</div><p class="vnote">'+esc(v.notes)+'</p></div>':'')+'</div></details>';
   }).join('');
-  $('hist').innerHTML='<div class="scroll"><table class="hist"><thead><tr><th>Date</th><th>OAT</th><th>Suction</th><th>Liquid</th><th>Superheat</th><th>Subcooling</th><th>ΔT (+ = heat)</th><th>Comp A</th><th>Ref +lb</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  $('hist').innerHTML='<p class="hint">Tap a visit to see everything recorded.</p>'+out;
 }
 
 const SB_URL='https://varfmtefkqikxndanifq.supabase.co';
