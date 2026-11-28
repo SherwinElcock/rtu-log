@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RTU Service Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a tech's clipboard on a rooftop — fast, plain, no fuss
+   IDEA: the unit tag + service sheet clipped inside the access panel
+   PICTURE: the form itself, one calm column, big thumb-sized fields
+   COLOUR and TYPE: graphite ground, ice-cyan accent (cooling), red for out-of-range; Barlow Condensed labels like stamped nameplates
+   LAYOUT: unit picker → profile (folds away) → visit sheet → last visits */
+:root{color-scheme:dark;--bg:#14171a;--card:#1d2125;--line:#2f353b;--ink:#e9ecee;--mut:#9aa3ab;--acc:#5fd3e8;--bad:#ff6b5b;--ok:#7ddc9a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:20px max(4vw,14px) 80px}
+h1{font:700 34px/1.05 "Barlow Condensed",sans-serif;margin:6px 0 4px}
+h2{font:700 22px/1.1 "Barlow Condensed",sans-serif;margin:0 0 12px}
+.sub{color:var(--mut);margin:0 0 18px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+.tag{border-left:4px solid var(--acc)}
+label{display:block;font-size:14px;color:var(--mut);margin:0 0 4px}
+.f{margin:0 0 12px}
+input,select,textarea{width:100%;font:16px Barlow,sans-serif;color:var(--ink);background:#111417;border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px}
+textarea{min-height:90px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.g2,.g3{display:grid;gap:0 10px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grp{font:600 15px "Barlow Condensed",sans-serif;letter-spacing:.02em;color:var(--acc);margin:14px 0 8px;border-top:1px solid var(--line);padding-top:12px}
+.unit{display:flex;gap:8px}
+.unit input{flex:1;text-transform:uppercase}
+button{font:600 16px Barlow,sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--line);background:#262b30;color:var(--ink);padding:0 16px;cursor:pointer}
+button.pri{background:var(--acc);color:#0b1416;border-color:var(--acc);width:100%;font-size:17px}
+button:disabled{opacity:.5;cursor:default}
+details summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:32px}
+details summary::after{content:"▾";color:var(--mut)}
+details[open] summary::after{content:"▴"}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--ink);font-size:16px;margin:0}
+.chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
+.calc{font:700 28px "Barlow Condensed",sans-serif;padding:6px 0}
+.req::after{content:" *";color:var(--acc)}
+.msg{min-height:22px;font-size:15px;margin:8px 0 0}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--ok)}
+.bad{color:var(--bad);font-weight:600}
+.hist{width:100%;border-collapse:collapse;font-size:14px}
+.hist th,.hist td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.hist th:first-child,.hist td:first-child{text-align:left}
+.hist th{color:var(--mut);font-weight:500}
+.scroll{overflow-x:auto}
+.note{color:var(--mut);font-size:14px;white-space:normal;text-align:left!important}
+.watch{display:inline-block;background:var(--bad);color:#160807;border-radius:6px;padding:0 8px;font-size:13px;font-weight:600;margin-left:6px}
+.empty{color:var(--mut);font-size:15px}
+.lnk{color:var(--acc);margin-left:6px}
+[hidden]{display:none!important}
+.calcbox{border:1px solid var(--line);border-radius:10px;padding:12px 12px 0;margin:0 0 12px;background:#181c20}
+.cbt{font:600 17px "Barlow Condensed",sans-serif;margin:0 0 8px}
+.calc.cool,.coolc{color:#5aa9ff}.calc.hot,.hotc{color:#ff7a59}
+.calc.sm{font-size:22px;padding:8px 0}
+.hint{color:var(--mut);font-size:14px;margin:-4px 0 12px}
+@media(max-width:420px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}h1{font-size:30px}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+<main>
+<h1>RTU service log</h1>
+<p class="sub">Pick a unit, check its profile, log the visit. <a href="#" id="signout" class="lnk">Sign out</a></p>
+
+<section class="card tag" id="signin" hidden>
+  <h2>Sign in</h2>
+  <form id="authForm" autocomplete="on">
+    <div class="f"><label for="email">Email</label><input id="email" type="email" autocomplete="username"></div>
+    <div class="f"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password"></div>
+    <div class="g2"><button class="pri" type="submit" id="inBtn">Sign in</button><button type="submit" id="upBtn">Create account</button></div>
+  </form>
+  <button type="button" id="outBtn" hidden>Sign out</button>
+  <p class="msg" id="amsg"></p>
+</section>
+
+<div id="app" hidden>
+
+<section class="card tag">
+  <label for="uid" class="req">Unit ID</label>
+  <div class="unit">
+    <input id="uid" list="units" placeholder="RTU-0412" autocomplete="off" autocapitalize="characters">
+    <button id="load" type="button">Open</button>
+  </div>
+  <datalist id="units"></datalist>
+  <p class="msg" id="umsg"></p>
+</section>
+
+<details class="card" id="prof">
+  <summary><h2 style="margin:0">Unit profile</h2></summary>
+  <form id="pform" autocomplete="off" style="margin-top:12px">
+    <div class="f"><label for="site">Site name</label><input id="site"></div>
+    <div class="g2">
+      <div class="f"><label for="roofLoc">Location on roof</label><input id="roofLoc" placeholder="NE corner"></div>
+      <div class="f"><label for="area">Area served</label><input id="area" placeholder="Suite 200"></div>
+    </div>
+    <div class="grp">Nameplate</div>
+    <div class="g2">
+      <div class="f"><label for="make">Make</label><input id="make"></div>
+      <div class="f"><label for="model">Model</label><input id="model"></div>
+      <div class="f"><label for="serial">Serial</label><input id="serial"></div>
+      <div class="f"><label for="mfg">Mfg date</label><input id="mfg" placeholder="2017-06"></div>
+    </div>
+    <div class="grp">Cooling</div>
+    <div class="g3">
+      <div class="f"><label for="tons">Tons</label><input id="tons" inputmode="decimal"></div>
+      <div class="f"><label for="refr">Refrigerant</label><select id="refr"><option></option><option>R-410A</option><option>R-454B</option><option>R-32</option><option>R-22</option><option>R-407C</option><option>Other</option></select></div>
+      <div class="f"><label for="charge">Factory charge (lb)</label><input id="charge" inputmode="decimal"></div>
+    </div>
+    <div class="grp">Heating</div>
+    <div class="g2">
+      <div class="f"><label for="heat">Heat type</label><select id="heat"><option></option><option>Gas</option><option>Electric</option><option>Heat pump</option><option>None</option></select></div>
+      <div class="f"><label for="heatCap">Capacity (BTU or kW)</label><input id="heatCap"></div>
+    </div>
+    <div class="grp">Filters &amp; belt</div>
+    <div class="g3">
+      <div class="f"><label for="filter">Filter size</label><input id="filter" placeholder="20x25x2"></div>
+      <div class="f"><label for="fcount">Filter qty</label><input id="fcount" inputmode="numeric"></div>
+      <div class="f"><label for="belt">Belt size</label><input id="belt" placeholder="A42"></div>
+    </div>
+    <button class="pri" type="submit">Save profile</button>
+    <p class="msg" id="pmsg"></p>
+  </form>
+</details>
+
+<section class="card">
+  <h2>Log a visit</h2>
+  <form id="vform" autocomplete="off">
+    <div class="g2">
+      <div class="f"><label for="date" class="req">Date</label><input id="date" type="date"></div>
+      <div class="f"><label for="tech">Tech</label><input id="tech"></div>
+    </div>
+    <div class="g2">
+      <div class="f"><label for="reason">Reason</label><select id="reason"><option>Cooling PM</option><option>Heating PM</option><option>No cool</option><option>No heat</option><option>Poor cooling</option><option>Noise</option><option>Leak check</option><option>Other</option></select></div>
+      <div class="f"><label for="oat">Outdoor air (°F)</label><input id="oat" inputmode="decimal"></div>
+    </div>
+
+    <div class="grp">Refrigerant circuit</div>
+    <div class="f"><label for="rtype">Refrigerant type</label><select id="rtype"><option></option><option>R-410A</option><option>R-454B</option><option>R-32</option><option>R-22</option><option>R-407C</option><option>Other</option></select></div>
+    <p class="hint" id="rhint">Pick the refrigerant and superheat and subcooling work themselves out.</p>
+    <div class="calcbox">
+      <div class="cbt">Superheat</div>
+      <div class="g2">
+        <div class="f"><label for="suc">Suction pressure (psig)</label><input id="suc" inputmode="decimal"></div>
+        <div class="f"><label for="slt">Suction line temp (°F)</label><input id="slt" inputmode="decimal"></div>
+      </div>
+      <div class="g2">
+        <div class="f"><label>Saturation temp</label><div class="calc sm" id="satS">—</div></div>
+        <div class="f"><label for="sh">Superheat (°F)</label><input id="sh" inputmode="decimal"></div>
+      </div>
+    </div>
+    <div class="calcbox">
+      <div class="cbt">Subcooling</div>
+      <div class="g2">
+        <div class="f"><label for="dis">Liquid line pressure (psig)</label><input id="dis" inputmode="decimal"></div>
+        <div class="f"><label for="llt">Liquid line temp (°F)</label><input id="llt" inputmode="decimal"></div>
+      </div>
+      <div class="g2">
+        <div class="f"><label>Saturation temp</label><div class="calc sm" id="satL">—</div></div>
+        <div class="f"><label for="sc">Subcooling (°F)</label><input id="sc" inputmode="decimal"></div>
+      </div>
+    </div>
+    <div class="g2">
+      <div class="f"><label for="tsh">Target superheat (°F)</label><input id="tsh" inputmode="decimal"></div>
+      <div class="f"><label for="tsc">Target subcooling (°F)</label><input id="tsc" inputmode="decimal"></div>
+    </div>
+
+    <div class="grp">Air</div>
+    <div class="g3">
+      <div class="f"><label for="ra" class="req">Return (°F)</label><input id="ra" inputmode="decimal"></div>
+      <div class="f"><label for="sa" class="req">Supply (°F)</label><input id="sa" inputmode="decimal"></div>
+      <div class="f"><label id="dtlab">Split ΔT</label><div class="calc" id="dt">—</div></div>
+    </div>
+
+    <div class="grp">Amps</div>
+    <div class="g2">
+      <div class="f"><label for="ca">Compressor</label><input id="ca" inputmode="decimal"></div>
+      <div class="f"><label for="cfa">Cond fan</label><input id="cfa" inputmode="decimal"></div>
+      <div class="f"><label for="ba">Blower</label><input id="ba" inputmode="decimal"></div>
+      <div class="f"><label for="ia">Inducer fan</label><input id="ia" inputmode="decimal"></div>
+    </div>
+
+    <div class="grp">Heating</div>
+    <div class="g3">
+      <div class="f"><label for="gp">Manifold gas (in. WC)</label><input id="gp" inputmode="decimal"></div>
+      <div class="f"><label for="rise">Temp rise (°F)</label><input id="rise" inputmode="decimal"></div>
+      <div class="f"><label for="flame">Flame sensor (µA)</label><input id="flame" inputmode="decimal"></div>
+    </div>
+
+    <div class="grp">Maintenance</div>
+    <div class="g2">
+      <div class="f"><label class="chk"><input type="checkbox" id="filters"> Filters changed</label></div>
+      <div class="f"><label for="beltc">Belt</label><select id="beltc"><option></option><option>Good</option><option>Worn</option><option>Replaced</option><option>Adjusted</option><option>Direct drive</option></select></div>
+    </div>
+    <div class="f"><label for="radd" class="req">Refrigerant added (lb)</label><input id="radd" inputmode="decimal" value="0"></div>
+    <div class="f"><label for="notes">Notes</label><textarea id="notes" placeholder="What you found, what you did, what to check next time"></textarea></div>
+    <div class="f"><label class="chk"><input type="checkbox" id="watch"> Put this unit on the watch list</label></div>
+    <button class="pri" type="submit" id="vsave">Save visit</button>
+    <p class="msg" id="vmsg"></p>
+  </form>
+</section>
+
+<section class="card">
+  <h2 id="htitle">Last visits</h2>
+  <div id="hist"><p class="empty">Open a unit to see its last 5 visits.</p></div>
+</section>
+</div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PF=['site','roofLoc','area','make','model','serial','mfg','tons','refr','charge','heat','heatCap','filter','fcount','belt'];
+const VF=['date','tech','reason','oat','rtype','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ca','cfa','ba','ia','gp','rise','flame','beltc','radd','notes'];
+const NUM=new Set(['oat','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ca','cfa','ba','ia','gp','rise','flame','radd']);
+
+// Pressure–temperature anchor points [°F, psig], sea level. Interpolated in ln(P abs) vs 1/T(°R).
+// Sources: R-410A BPA PT chart; R-454B Honeywell Solstice 454B PT chart (dew for superheat, bubble for subcooling);
+// R-32 Hudson Technologies / Agas; R-22 standard PT values.
+const PT={
+  'R-410A':{v:[[0,48.6],[20,78.3],[34.1,106],[40,118.6],[72,208],[98.4,310],[119.2,412],[136.4,514],[161.3,692]]},
+  'R-22':{v:[[0,24.0],[20,43.0],[40,68.6],[60,101.6],[80,143.6],[100,195.9],[120,259.9],[130,296.8]]},
+  'R-32':{v:[[-20,26.8],[0,49.3],[10,63.5],[32,103.2],[40,121.0],[68,199.1],[86,264.8],[96.8,310.9]]},
+  'R-454B':{
+    v:[[-23.3,20],[-2.6,40],[13.0,60],[25.6,80],[36.3,100],[40,107.7],[104.1,310],[106.3,320],[108.5,330],[110.7,340],[112.8,350],[114.8,360]],
+    l:[[-25.2,20],[-4.6,40],[10.9,60],[23.4,80],[34.1,100],[40,113.3],[101.9,310],[104.2,320],[106.4,330],[108.5,340],[110.6,350],[112.7,360]]
+  }
+};
+function satT(ref,side,psig){
+  const r=PT[ref];if(!r||psig==null||psig<=0)return null;
+  const pts=(side==='l'&&r.l)?r.l:r.v;
+  const xy=pts.map(([t,p])=>[Math.log(p+14.7),1/(t+459.67)]);
+  const x=Math.log(psig+14.7);
+  let i=0;while(i<xy.length-2&&x>xy[i+1][0])i++;
+  const [x0,y0]=xy[i],[x1,y1]=xy[i+1];
+  const y=y0+(y1-y0)*(x-x0)/(x1-x0);
+  return +(1/y-459.67).toFixed(1);
+}
+let shAuto=true,scAuto=true;
+function updPT(){
+  const ref=$('rtype').value,has=!!PT[ref];
+  $('rhint').textContent=!ref?'Pick the refrigerant and superheat and subcooling work themselves out.':has?(ref==='R-454B'?'R-454B: dew point used for superheat, bubble point for subcooling.':'Superheat and subcooling calculate from the readings below.'):'No PT table for '+ref+' here — type superheat and subcooling in yourself.';
+  const ss=has?satT(ref,'v',num($('suc').value)):null,sl=has?satT(ref,'l',num($('dis').value)):null;
+  $('satS').textContent=ss==null?'—':ss+'°';$('satL').textContent=sl==null?'—':sl+'°';
+  const slt=num($('slt').value),llt=num($('llt').value);
+  if(shAuto&&ss!=null&&slt!=null)$('sh').value=+(slt-ss).toFixed(1);
+  if(scAuto&&sl!=null&&llt!=null)$('sc').value=+(sl-llt).toFixed(1);
+  $('sh').classList.toggle('bad',flagOK('sh'));$('sc').classList.toggle('bad',flagOK('sc'));
+}
+['rtype','suc','slt','dis','llt'].forEach(k=>$(k).addEventListener('input',updPT));
+$('sh').addEventListener('input',()=>{shAuto=$('sh').value===''});
+$('sc').addEventListener('input',()=>{scAuto=$('sc').value===''});
+const flagOK=k=>{const v=num($(k).value);return flag[k]?flag[k](v):false};
+let db=null,unit='',units={};
+
+const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
+$('date').value=today();
+try{const t=localStorage.getItem('rtu-tech');if(t)$('tech').value=t}catch(e){}
+
+const cleanId=s=>s.trim().toUpperCase().replace(/[^A-Z0-9_.~:@+-]+/g,'-').replace(/^[.-]+|[.-]+$/g,'').slice(0,60);
+const num=v=>{const n=parseFloat(v);return Number.isFinite(n)?n:null};
+const say=(el,t,cls)=>{const m=$(el);m.textContent=t;m.className='msg'+(cls?' '+cls:'')};
+
+// Out-of-range checks (rough rules of thumb — adjust to taste)
+const flag={
+  dt:v=>v!=null&&(v<15||v>24),
+  sc:v=>v!=null&&v<5,
+  sh:v=>v!=null&&(v<5||v>25),
+  flame:v=>v!=null&&v<1.5,
+};
+
+// Supply colder than return = cooling split; supply hotter = heat rise (also fills Temp rise)
+let riseAuto=true;
+function updDT(){
+  const ra=num($('ra').value),sa=num($('sa').value),el=$('dt'),lab=$('dtlab');
+  if(ra==null||sa==null){el.textContent='—';el.className='calc';lab.textContent='Split ΔT';return}
+  const d=+Math.abs(ra-sa).toFixed(1),heat=sa>ra;
+  lab.textContent=heat?'Heat rise':'Cooling split';
+  el.textContent=d+'°'+(!heat&&flag.dt(d)?' ⚠':'');el.className='calc '+(heat?'hot':'cool');
+  el.title=!heat&&flag.dt(d)?'Outside 15–24°F':'';
+  if(heat&&riseAuto)$('rise').value=d;
+}
+$('rise').addEventListener('input',()=>{riseAuto=$('rise').value===''});
+$('ra').addEventListener('input',updDT);$('sa').addEventListener('input',updDT);
+
+function fillUnits(){
+  $('units').innerHTML=Object.keys(units).sort().map(k=>'<option value="'+esc(k)+'">'+esc(units[k].site||'')+'</option>').join('');
+}
+
+function fillProfile(p){PF.forEach(k=>{$(k).value=p&&p[k]!=null?p[k]:''})}
+
+function renderHist(docs){
+  if(!docs.length){$('hist').innerHTML='<p class="empty">No visits logged for this unit yet.</p>';return}
+  const c=(v,bad)=>'<td'+(bad?' class="bad"':'')+'>'+(v==null?'—':esc(v))+'</td>';
+  const rows=docs.map(v=>{
+    const heat=v.ra!=null&&v.sa!=null&&v.sa>v.ra;
+    const dt=v.ra!=null&&v.sa!=null?(heat?'+':'')+Math.abs(v.ra-v.sa).toFixed(1).replace(/\.0$/,''):null;
+    return '<tr><td>'+esc(v.date)+'<br><span class="note">'+esc(v.reason||'')+'</span></td>'+c(v.oat)+c(v.suc)+c(v.dis)+c(v.sh,flag.sh(v.sh))+c(v.sc,flag.sc(v.sc))+(dt==null?c(null):'<td class="'+(heat?'hotc':'coolc')+'">'+esc(dt)+(!heat&&flag.dt(num(dt))?' ⚠':'')+'</td>')+c(v.ca)+c(v.radd,v.radd>0)+'</tr>'+
+      (v.notes?'<tr><td colspan="9" class="note">'+esc(v.notes)+'</td></tr>':'');
+  }).join('');
+  $('hist').innerHTML='<div class="scroll"><table class="hist"><thead><tr><th>Date</th><th>OAT</th><th>Suction</th><th>Liquid</th><th>Superheat</th><th>Subcooling</th><th>ΔT (+ = heat)</th><th>Comp A</th><th>Ref +lb</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
+
+const SB_URL='https://varfmtefkqikxndanifq.supabase.co';
+const SB_KEY='sb_publishable_EVV-4pV0odA8T14f6D9xQw_XIgGaQgD';
+const COL={roofLoc:'roof_loc',heatCap:'heat_cap'};
+const toRow=p=>{const r={};PF.forEach(k=>{r[COL[k]||k]=p[k]??null});r.watch=!!p.watch;return r};
+const fromRow=r=>{const p={};PF.forEach(k=>{p[k]=r[COL[k]||k]??''});p.watch=!!r.watch;return p};
+const errTxt=e=>(e&&(e.message||e.code))||'unknown error';
+
+async function openUnit(raw){
+  const id=cleanId(raw||'');
+  if(!id){say('umsg','Enter a unit ID.','err');return}
+  unit=id;$('uid').value=id;
+  try{if(location.hash.slice(1)!==id&&/^[A-Za-z0-9-]+$/.test(id))history.replaceState(null,'','#'+id)}catch(e){}
+  const p=units[id];
+  fillProfile(p);
+  $('prof').open=!p;
+  $('htitle').textContent='Last visits · '+id;
+  say('umsg',p?(p.site||'')+(p.watch?' — on watch list':''):'New unit — fill in the profile below.',p&&p.watch?'err':'');
+  $('watch').checked=!!(p&&p.watch);
+  if(p&&p.refr)$('rtype').value=p.refr;
+  updPT();
+  if(!db)return;
+  $('hist').innerHTML='<p class="empty">Loading…</p>';
+  const {data,error}=await db.from('visits').select('*').eq('unit_id',id).order('ts',{ascending:false}).limit(5);
+  if(unit!==id)return;
+  if(error){$('hist').innerHTML='<p class="empty">Couldn\'t load history ('+esc(errTxt(error))+').</p>';return}
+  renderHist(data);
+}
+$('load').addEventListener('click',()=>openUnit($('uid').value));
+$('uid').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();openUnit($('uid').value)}});
+$('uid').addEventListener('change',()=>{if(units[cleanId($('uid').value)])openUnit($('uid').value)});
+
+$('pform').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!unit){say('pmsg','Open a unit ID first.','err');return}
+  const p=Object.assign({},units[unit]||{});
+  PF.forEach(k=>{p[k]=$(k).value.trim()});
+  const row=toRow(p);row.id=unit;row.updated_at=new Date().toISOString();
+  const {error}=await db.from('units').upsert(row);
+  if(error){say('pmsg','Save failed ('+errTxt(error)+').','err');return}
+  units[unit]=p;fillUnits();say('pmsg','Profile saved.','ok');
+});
+
+$('vform').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(!unit){say('vmsg','Open a unit ID first.','err');return}
+  if(!$('date').value){say('vmsg','Date is required.','err');return}
+  if(num($('ra').value)==null||num($('sa').value)==null){say('vmsg','Return and supply temps are required.','err');return}
+  if(num($('radd').value)==null){say('vmsg','Refrigerant added is required (0 if none).','err');return}
+  const v={unit_id:unit,filters:$('filters').checked,watch:$('watch').checked};
+  VF.forEach(k=>{const x=$(k).value.trim();v[k]=NUM.has(k)?num(x):(x||null)});
+  $('vsave').disabled=true;
+  try{
+    const p=units[unit];
+    if(!p||!!p.watch!==v.watch){
+      const np=Object.assign({},p||{},{watch:v.watch});
+      const r=toRow(np);r.id=unit;r.updated_at=new Date().toISOString();
+      const {error:ue}=await db.from('units').upsert(r);if(ue)throw ue;
+      units[unit]=np;fillUnits();
+    }
+    const {error}=await db.from('visits').insert(v);if(error)throw error;
+    try{localStorage.setItem('rtu-tech',v.tech||'')}catch(e){}
+    VF.forEach(k=>{if(!['date','tech','reason','rtype'].includes(k))$(k).value=''});
+    $('radd').value='0';$('filters').checked=false;shAuto=scAuto=riseAuto=true;updDT();updPT();
+    say('vmsg','Visit saved.','ok');
+    openUnit(unit);
+  }catch(err){say('vmsg','Save failed ('+errTxt(err)+').','err')}
+  $('vsave').disabled=false;
+});
+
+async function startApp(){
+  $('signin').hidden=true;$('app').hidden=false;
+  const {data:me}=await db.from('members').select('user_id').maybeSingle();
+  if(!me){$('app').hidden=true;$('signin').hidden=false;$('authForm').hidden=true;say('amsg','Signed in, but this account isn\'t approved yet. Ask the admin to add you.','err');$('outBtn').hidden=false;return}
+  const {data,error}=await db.from('units').select('*');
+  if(error){say('umsg','Couldn\'t load units ('+errTxt(error)+').','err')}
+  else{units={};data.forEach(r=>{units[r.id]=fromRow(r)});fillUnits()}
+  const h=decodeURIComponent(location.hash.slice(1));
+  if(h)openUnit(h);
+}
+function showSignin(){$('app').hidden=true;$('signin').hidden=false;$('authForm').hidden=false;$('outBtn').hidden=true}
+
+$('authForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const email=$('email').value.trim(),password=$('pw').value;
+  const signup=e.submitter&&e.submitter.id==='upBtn';
+  if(!email||password.length<8){say('amsg','Enter your email and a password of at least 8 characters.','err');return}
+  say('amsg',signup?'Creating account…':'Signing in…');
+  const {data,error}=signup?await db.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}}):await db.auth.signInWithPassword({email,password});
+  if(error){say('amsg',errTxt(error),'err');return}
+  if(signup&&!data.session){say('amsg','Check your email to confirm the account, then sign in here.','ok');return}
+  say('amsg','');startApp();
+});
+$('outBtn').addEventListener('click',async()=>{await db.auth.signOut();say('amsg','');showSignin()});
+$('signout').addEventListener('click',async e=>{e.preventDefault();await db.auth.signOut();showSignin()});
+
+if(!window.supabase){say('amsg','Couldn\'t load the Supabase library. Check your connection and reload.','err')}
+else{
+  db=window.supabase.createClient(SB_URL,SB_KEY);
+  db.auth.getSession().then(({data})=>{if(data.session)startApp();else showSignin()});
+}
+}
+</script>
+</body>
+</html>
