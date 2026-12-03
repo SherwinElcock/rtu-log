@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RTUs by serial</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#14171a;--card:#1d2125;--line:#2f353b;--ink:#e9ecee;--mut:#9aa3ab;--acc:#5fd3e8;--bad:#ff6b5b;--ok:#7ddc9a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:20px max(4vw,14px) 80px}
+h1{font:700 34px/1.05 "Barlow Condensed",sans-serif;margin:6px 0 4px}
+.sub{color:var(--mut);margin:0 0 18px;font-size:15px}
+a{color:var(--acc)}
+input{width:100%;font:16px Barlow,sans-serif;color:var(--ink);background:#111417;border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px;margin:0 0 6px}
+input:focus{outline:2px solid var(--acc);outline-offset:1px}
+.count{color:var(--mut);font-size:14px;margin:0 0 12px}
+.u{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.u:active{background:#232830}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.ser{font:700 22px/1.1 "Barlow Condensed",sans-serif;letter-spacing:.02em;word-break:break-all}
+.ser.none{color:var(--mut);font-size:18px}
+.id{color:var(--acc);font-size:14px;white-space:nowrap}
+.meta{color:var(--mut);font-size:14px;margin-top:4px}
+.meta b{color:var(--ink);font-weight:500}
+.watch{display:inline-block;background:var(--bad);color:#160807;border-radius:6px;padding:0 8px;font-size:13px;font-weight:600;margin-left:6px}
+.grp{font:600 15px "Barlow Condensed",sans-serif;color:var(--acc);margin:18px 0 8px;border-top:1px solid var(--line);padding-top:12px}
+.msg{color:var(--mut)}.msg.err{color:var(--bad)}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+<main>
+<h1>RTUs by serial</h1>
+<p class="sub">Everything you've entered, sorted by serial. Tap one to open it. <a href="./">← Back to log</a></p>
+<input id="q" type="search" placeholder="Filter by serial, unit ID, site, make…" autocomplete="off">
+<p class="count" id="count"></p>
+<div id="list"><p class="msg">Loading…</p></div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SB_URL='https://varfmtefkqikxndanifq.supabase.co';
+const SB_KEY='sb_publishable_EVV-4pV0odA8T14f6D9xQw_XIgGaQgD';
+let rows=[],last={};
+
+const card=r=>{
+  const ser=(r.serial||'').trim();
+  const mm=[r.make,r.model].filter(Boolean).join(' ');
+  const bits=[
+    r.site?'<b>'+esc(r.site)+'</b>':'',
+    mm?esc(mm):'',
+    r.tons?esc(r.tons)+' ton':'',
+    r.refr?esc(r.refr):'',
+    r.roof_loc?esc(r.roof_loc):''
+  ].filter(Boolean).join(' · ');
+  const lv=last[r.id]?'Last visit '+esc(last[r.id]):'No visits yet';
+  return '<a class="u" href="./#'+encodeURIComponent(r.id)+'"><div class="top"><span class="ser'+(ser?'':' none')+'">'+(ser?esc(ser):'No serial entered')+'</span><span class="id">'+esc(r.id)+'</span></div>'
+    +(bits?'<div class="meta">'+bits+'</div>':'')
+    +'<div class="meta">'+lv+(r.watch?'<span class="watch">Watch</span>':'')+'</div></a>';
+};
+
+function render(){
+  const q=$('q').value.trim().toLowerCase();
+  const hit=r=>!q||[r.serial,r.id,r.site,r.make,r.model,r.roof_loc,r.area].some(v=>String(v||'').toLowerCase().includes(q));
+  const f=rows.filter(hit);
+  const withS=f.filter(r=>(r.serial||'').trim()).sort((a,b)=>a.serial.trim().localeCompare(b.serial.trim(),undefined,{numeric:true,sensitivity:'base'}));
+  const noS=f.filter(r=>!(r.serial||'').trim()).sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
+  $('count').textContent=f.length+' of '+rows.length+' unit'+(rows.length===1?'':'s')+(noS.length?' · '+noS.length+' missing a serial':'');
+  if(!f.length){$('list').innerHTML='<p class="msg">'+(rows.length?'Nothing matches that filter.':'No units saved yet.')+'</p>';return}
+  $('list').innerHTML=withS.map(card).join('')+(noS.length?'<div class="grp">No serial entered</div>'+noS.map(card).join(''):'');
+}
+$('q').addEventListener('input',render);
+
+async function load(db){
+  const {data,error}=await db.from('units').select('*');
+  if(error){$('list').innerHTML='<p class="msg err">Couldn\'t load units ('+esc(error.message||error.code)+').</p>';return}
+  rows=data||[];
+  const v=await db.from('visits').select('unit_id,date').order('date',{ascending:false});
+  if(!v.error)(v.data||[]).forEach(x=>{if(!last[x.unit_id])last[x.unit_id]=x.date});
+  render();
+}
+
+if(!window.supabase){$('list').innerHTML='<p class="msg err">Couldn\'t load the Supabase library. Check your connection and reload.</p>'}
+else{
+  const db=window.supabase.createClient(SB_URL,SB_KEY);
+  db.auth.getSession().then(({data})=>{
+    if(data.session)load(db);
+    else $('list').innerHTML='<p class="msg">You\'re signed out. <a href="./">Sign in on the log page</a>, then come back.</p>';
+  });
+}
+}
+</script>
+</body>
+</html>
