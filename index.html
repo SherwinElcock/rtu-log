@@ -117,10 +117,6 @@ details[open] summary::after{content:"▴"}
   <summary><h2 style="margin:0">Unit profile</h2></summary>
   <form id="pform" autocomplete="off" style="margin-top:12px">
     <div class="f"><label for="site">Site name</label><input id="site"></div>
-    <div class="g2">
-      <div class="f"><label for="roofLoc">Location on roof</label><input id="roofLoc" placeholder="NE corner"></div>
-      <div class="f"><label for="area">Area served</label><input id="area" placeholder="Suite 200"></div>
-    </div>
     <div class="grp">Nameplate</div>
     <div class="g2">
       <div class="f"><label for="make">Make</label><input id="make"></div>
@@ -199,6 +195,13 @@ details[open] summary::after{content:"▴"}
       <div class="f"><label id="dtlab">Split ΔT</label><div class="calc" id="dt">—</div></div>
     </div>
 
+    <div class="grp">Water (water-source heat pumps)</div>
+    <div class="g3">
+      <div class="f"><label for="ewt">Water in (°F)</label><input id="ewt" inputmode="decimal"></div>
+      <div class="f"><label for="lwt">Water out (°F)</label><input id="lwt" inputmode="decimal"></div>
+      <div class="f"><label>Water ΔT</label><div class="calc" id="wdt">—</div></div>
+    </div>
+
     <div class="grp">Amps</div>
     <div class="g2">
       <div class="f"><label for="ca">Compressor</label><input id="ca" inputmode="decimal"></div>
@@ -235,9 +238,9 @@ details[open] summary::after{content:"▴"}
 {
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const PF=['site','roofLoc','area','make','model','serial','mfg','tons','refr','charge','heat','heatCap','filter','fcount','belt'];
-const VF=['date','tech','reason','oat','rtype','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ca','cfa','ba','ia','gp','rise','flame','beltc','radd','notes'];
-const NUM=new Set(['oat','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ca','cfa','ba','ia','gp','rise','flame','radd']);
+const PF=['site','make','model','serial','mfg','tons','refr','charge','heat','heatCap','filter','fcount','belt'];
+const VF=['date','tech','reason','oat','rtype','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ewt','lwt','ca','cfa','ba','ia','gp','rise','flame','beltc','radd','notes'];
+const NUM=new Set(['oat','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ewt','lwt','ca','cfa','ba','ia','gp','rise','flame','radd']);
 
 // Pressure–temperature anchor points [°F, psig], sea level. Interpolated in ln(P abs) vs 1/T(°R).
 // Sources: R-410A BPA PT chart; R-454B Honeywell Solstice 454B PT chart (dew for superheat, bubble for subcooling);
@@ -306,6 +309,13 @@ function updDT(){
   if(heat&&riseAuto)$('rise').value=d;
 }
 $('rise').addEventListener('input',()=>{riseAuto=$('rise').value===''});
+function updWDT(){
+  const i=num($('ewt').value),o=num($('lwt').value),el=$('wdt');
+  if(i==null||o==null){el.textContent='—';el.className='calc';return}
+  el.textContent=+Math.abs(o-i).toFixed(1)+'°';el.className='calc '+(o>i?'hot':'cool');
+  el.title=o>i?'Water leaving warmer (cooling mode)':'Water leaving colder (heating mode)';
+}
+$('ewt').addEventListener('input',updWDT);$('lwt').addEventListener('input',updWDT);
 $('ra').addEventListener('input',updDT);$('sa').addEventListener('input',updDT);
 
 function fillUnits(){
@@ -318,6 +328,7 @@ const DETAIL=[
  ['Visit',[['date','Date'],['tech','Tech'],['reason','Reason'],['oat','Outdoor air','°F']]],
  ['Refrigerant circuit',[['rtype','Refrigerant'],['suc','Suction pressure','psig'],['slt','Suction line temp','°F'],['sh','Superheat','°F'],['tsh','Target superheat','°F'],['dis','Liquid line pressure','psig'],['llt','Liquid line temp','°F'],['sc','Subcooling','°F'],['tsc','Target subcooling','°F']]],
  ['Air',[['ra','Return','°F'],['sa','Supply','°F'],['_dt','']]],
+ ['Water',[['ewt','Water in','°F'],['lwt','Water out','°F'],['_wdt','']]],
  ['Amps',[['ca','Compressor','A'],['cfa','Cond fan','A'],['ba','Blower','A'],['ia','Inducer fan','A']]],
  ['Heating',[['gp','Manifold gas','in. WC'],['rise','Temp rise','°F'],['flame','Flame sensor','µA']]],
  ['Maintenance',[['filters','Filters changed'],['beltc','Belt'],['radd','Refrigerant added','lb'],['watch','On watch list']]]
@@ -336,7 +347,8 @@ function renderHist(docs){
     const secs=DETAIL.map(([title,fields])=>{
       const cells=fields.map(([k,lab,unit])=>{
         let val=v[k],cls='';
-        if(k==='_dt'){if(dt==null)return'';lab=heat?'Heat rise':'Cooling split';val=dt;unit='°F';cls=heat?'hotc':'coolc'}
+        if(k==='_wdt'){if(v.ewt==null||v.lwt==null)return'';lab='Water ΔT';val=+Math.abs(v.lwt-v.ewt).toFixed(1);unit='°F';cls=v.lwt>v.ewt?'hotc':'coolc'}
+        else if(k==='_dt'){if(dt==null)return'';lab=heat?'Heat rise':'Cooling split';val=dt;unit='°F';cls=heat?'hotc':'coolc'}
         if(typeof val==='boolean')val=val?'Yes':'No';
         if(val==null||val==='')return'';
         if(k==='sh'&&flag.sh(val)||k==='sc'&&flag.sc(val)||k==='flame'&&flag.flame(val)||k==='radd'&&val>0)cls='bad';
@@ -351,7 +363,7 @@ function renderHist(docs){
 
 const SB_URL='https://varfmtefkqikxndanifq.supabase.co';
 const SB_KEY='sb_publishable_EVV-4pV0odA8T14f6D9xQw_XIgGaQgD';
-const COL={roofLoc:'roof_loc',heatCap:'heat_cap'};
+const COL={heatCap:'heat_cap'};
 const toRow=p=>{const r={};PF.forEach(k=>{r[COL[k]||k]=p[k]??null});r.watch=!!p.watch;return r};
 const fromRow=r=>{const p={};PF.forEach(k=>{p[k]=r[COL[k]||k]??''});p.watch=!!r.watch;return p};
 const errTxt=e=>(e&&(e.message||e.code))||'unknown error';
@@ -411,7 +423,7 @@ $('vform').addEventListener('submit',async e=>{
     const {error}=await db.from('visits').insert(v);if(error)throw error;
     try{localStorage.setItem('rtu-tech',v.tech||'')}catch(e){}
     VF.forEach(k=>{if(!['date','tech','reason','rtype'].includes(k))$(k).value=''});
-    $('radd').value='0';$('filters').checked=false;shAuto=scAuto=riseAuto=true;updDT();updPT();
+    $('radd').value='0';$('filters').checked=false;shAuto=scAuto=riseAuto=true;updDT();updWDT();updPT();
     say('vmsg','Visit saved.','ok');
     openUnit(unit);
   }catch(err){say('vmsg','Save failed ('+errTxt(err)+').','err')}
