@@ -125,9 +125,12 @@ details[open] summary::after{content:"▴"}
       <div class="f"><label for="mfg">Mfg date</label><input id="mfg" placeholder="2017-06"></div>
     </div>
     <div class="grp">Cooling</div>
-    <div class="g3">
+    <div class="g2">
       <div class="f"><label for="tons">Tons</label><input id="tons" inputmode="decimal"></div>
-      <div class="f"><label for="refr">Refrigerant</label><select id="refr"><option></option><option>R-410A</option><option>R-454B</option><option>R-32</option><option>R-22</option><option>R-407C</option><option>Other</option></select></div>
+    </div>
+    <div class="grp">Refrigerant</div>
+    <div class="g2">
+      <div class="f"><label for="refr">Refrigerant type</label><select id="refr"><option></option><option>R-410A</option><option>R-454B</option><option>R-32</option><option>R-22</option><option>R-407C</option><option>Other</option></select></div>
       <div class="f"><label for="charge">Factory charge (lb)</label><input id="charge" inputmode="decimal"></div>
     </div>
     <div class="grp">Heating</div>
@@ -151,7 +154,6 @@ details[open] summary::after{content:"▴"}
   <form id="vform" autocomplete="off">
     <div class="g2">
       <div class="f"><label for="date" class="req">Date</label><input id="date" type="date"></div>
-      <div class="f"><label for="tech">Tech</label><input id="tech"></div>
     </div>
     <div class="g2">
       <div class="f"><label for="reason">Reason</label><select id="reason"><option>Cooling PM</option><option>Heating PM</option><option>No cool</option><option>No heat</option><option>Poor cooling</option><option>Noise</option><option>Leak check</option><option>Other</option></select></div>
@@ -159,8 +161,8 @@ details[open] summary::after{content:"▴"}
     </div>
 
     <div class="grp">Refrigerant circuit</div>
-    <div class="f"><label for="rtype">Refrigerant type</label><select id="rtype"><option></option><option>R-410A</option><option>R-454B</option><option>R-32</option><option>R-22</option><option>R-407C</option><option>Other</option></select></div>
-    <p class="hint" id="rhint">Pick the refrigerant and superheat and subcooling work themselves out.</p>
+    <input type="hidden" id="rtype">
+    <p class="hint" id="rhint">Set the refrigerant type in the unit profile and superheat and subcooling work themselves out.</p>
     <div class="calcbox">
       <div class="cbt">Superheat</div>
       <div class="g2">
@@ -239,7 +241,7 @@ details[open] summary::after{content:"▴"}
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PF=['site','make','model','serial','mfg','tons','refr','charge','heat','heatCap','filter','fcount','belt'];
-const VF=['date','tech','reason','oat','rtype','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ewt','lwt','ca','cfa','ba','ia','gp','rise','flame','beltc','radd','notes'];
+const VF=['date','reason','oat','rtype','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ewt','lwt','ca','cfa','ba','ia','gp','rise','flame','beltc','radd','notes'];
 const NUM=new Set(['oat','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ewt','lwt','ca','cfa','ba','ia','gp','rise','flame','radd']);
 
 // Pressure–temperature anchor points [°F, psig], sea level. Interpolated in ln(P abs) vs 1/T(°R).
@@ -267,7 +269,7 @@ function satT(ref,side,psig){
 let shAuto=true,scAuto=true;
 function updPT(){
   const ref=$('rtype').value,has=!!PT[ref];
-  $('rhint').textContent=!ref?'Pick the refrigerant and superheat and subcooling work themselves out.':has?(ref==='R-454B'?'R-454B: dew point used for superheat, bubble point for subcooling.':'Superheat and subcooling calculate from the readings below.'):'No PT table for '+ref+' here — type superheat and subcooling in yourself.';
+  $('rhint').textContent=!ref?'Set the refrigerant type in the unit profile and superheat and subcooling work themselves out.':has?(ref==='R-454B'?'R-454B (from unit profile): dew point used for superheat, bubble point for subcooling.':ref+' (from unit profile): superheat and subcooling calculate from the readings below.'):ref+' (from unit profile): no PT table for it here — type superheat and subcooling in yourself.';
   const ss=has?satT(ref,'v',num($('suc').value)):null,sl=has?satT(ref,'l',num($('dis').value)):null;
   $('satS').textContent=ss==null?'—':ss+'°';$('satL').textContent=sl==null?'—':sl+'°';
   const slt=num($('slt').value),llt=num($('llt').value);
@@ -275,7 +277,8 @@ function updPT(){
   if(scAuto&&sl!=null&&llt!=null)$('sc').value=+(sl-llt).toFixed(1);
   $('sh').classList.toggle('bad',flagOK('sh'));$('sc').classList.toggle('bad',flagOK('sc'));
 }
-['rtype','suc','slt','dis','llt'].forEach(k=>$(k).addEventListener('input',updPT));
+['suc','slt','dis','llt'].forEach(k=>$(k).addEventListener('input',updPT));
+$('refr').addEventListener('change',()=>{$('rtype').value=$('refr').value;updPT()});
 $('sh').addEventListener('input',()=>{shAuto=$('sh').value===''});
 $('sc').addEventListener('input',()=>{scAuto=$('sc').value===''});
 const flagOK=k=>{const v=num($(k).value);return flag[k]?flag[k](v):false};
@@ -283,7 +286,6 @@ let db=null,unit='',units={};
 
 const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 $('date').value=today();
-try{const t=localStorage.getItem('rtu-tech');if(t)$('tech').value=t}catch(e){}
 
 const cleanId=s=>s.trim().toUpperCase().replace(/[^A-Z0-9_.~:@+-]+/g,'-').replace(/^[.-]+|[.-]+$/g,'').slice(0,60);
 const num=v=>{const n=parseFloat(v);return Number.isFinite(n)?n:null};
@@ -325,7 +327,7 @@ function fillUnits(){
 function fillProfile(p){PF.forEach(k=>{$(k).value=p&&p[k]!=null?p[k]:''})}
 
 const DETAIL=[
- ['Visit',[['date','Date'],['tech','Tech'],['reason','Reason'],['oat','Outdoor air','°F']]],
+ ['Visit',[['date','Date'],['reason','Reason'],['oat','Outdoor air','°F']]],
  ['Refrigerant circuit',[['rtype','Refrigerant'],['suc','Suction pressure','psig'],['slt','Suction line temp','°F'],['sh','Superheat','°F'],['tsh','Target superheat','°F'],['dis','Liquid line pressure','psig'],['llt','Liquid line temp','°F'],['sc','Subcooling','°F'],['tsc','Target subcooling','°F']]],
  ['Air',[['ra','Return','°F'],['sa','Supply','°F'],['_dt','']]],
  ['Water',[['ewt','Water in','°F'],['lwt','Water out','°F'],['_wdt','']]],
@@ -379,7 +381,7 @@ async function openUnit(raw){
   $('htitle').textContent='Last visits · '+id;
   say('umsg',p?(p.site||'')+(p.watch?' — on watch list':''):'New unit — fill in the profile below.',p&&p.watch?'err':'');
   $('watch').checked=!!(p&&p.watch);
-  if(p&&p.refr)$('rtype').value=p.refr;
+  $('rtype').value=(p&&p.refr)||'';
   updPT();
   if(!db)return;
   $('hist').innerHTML='<p class="empty">Loading…</p>';
@@ -421,8 +423,7 @@ $('vform').addEventListener('submit',async e=>{
       units[unit]=np;fillUnits();
     }
     const {error}=await db.from('visits').insert(v);if(error)throw error;
-    try{localStorage.setItem('rtu-tech',v.tech||'')}catch(e){}
-    VF.forEach(k=>{if(!['date','tech','reason','rtype'].includes(k))$(k).value=''});
+    VF.forEach(k=>{if(!['date','reason','rtype'].includes(k))$(k).value=''});
     $('radd').value='0';$('filters').checked=false;shAuto=scAuto=riseAuto=true;updDT();updWDT();updPT();
     say('vmsg','Visit saved.','ok');
     openUnit(unit);
