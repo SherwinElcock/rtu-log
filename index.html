@@ -224,7 +224,6 @@ details[open] summary::after{content:"▴"}
       <div class="f"><label class="chk"><input type="checkbox" id="filters"> Filters changed</label></div>
       <div class="f"><label for="beltc">Belt</label><select id="beltc"><option></option><option>Good</option><option>Worn</option><option>Replaced</option><option>Adjusted</option><option>Direct drive</option></select></div>
     </div>
-    <div class="f"><label for="radd" class="req">Refrigerant added (lb)</label><input id="radd" inputmode="decimal" value="0"></div>
     <div class="f"><label for="notes">Notes</label><textarea id="notes" placeholder="What you found, what you did, what to check next time"></textarea></div>
     <div class="f"><label class="chk"><input type="checkbox" id="watch"> Put this unit on the watch list</label></div>
     <button class="pri" type="submit" id="vsave">Save visit</button>
@@ -241,8 +240,8 @@ details[open] summary::after{content:"▴"}
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PF=['site','make','model','serial','mfg','tons','refr','charge','heat','heatCap','filter','fcount','belt'];
-const VF=['date','reason','oat','rtype','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ewt','lwt','ca','cfa','ba','ia','gp','rise','flame','beltc','radd','notes'];
-const NUM=new Set(['oat','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ewt','lwt','ca','cfa','ba','ia','gp','rise','flame','radd']);
+const VF=['date','reason','oat','rtype','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ewt','lwt','ca','cfa','ba','ia','gp','rise','flame','beltc','notes'];
+const NUM=new Set(['oat','suc','slt','dis','llt','sh','sc','tsh','tsc','ra','sa','ewt','lwt','ca','cfa','ba','ia','gp','rise','flame']);
 
 // Pressure–temperature anchor points [°F, psig], sea level. Interpolated in ln(P abs) vs 1/T(°R).
 // Sources: R-410A BPA PT chart; R-454B Honeywell Solstice 454B PT chart (dew for superheat, bubble for subcooling);
@@ -333,7 +332,7 @@ const DETAIL=[
  ['Water',[['ewt','Water in','°F'],['lwt','Water out','°F'],['_wdt','']]],
  ['Amps',[['ca','Compressor','A'],['cfa','Cond fan','A'],['ba','Blower','A'],['ia','Inducer fan','A']]],
  ['Heating',[['gp','Manifold gas','in. WC'],['rise','Temp rise','°F'],['flame','Flame sensor','µA']]],
- ['Maintenance',[['filters','Filters changed'],['beltc','Belt'],['radd','Refrigerant added','lb'],['watch','On watch list']]]
+ ['Maintenance',[['filters','Filters changed'],['beltc','Belt'],['watch','On watch list']]]
 ];
 function renderHist(docs){
   if(!docs.length){$('hist').innerHTML='<p class="empty">No visits logged for this unit yet.</p>';return}
@@ -343,8 +342,7 @@ function renderHist(docs){
     const chips=[
       dt==null?'':chip(heat?'Heat rise':'Split',dt+'°',heat?'hotc':('coolc'+(flag.dt(dt)?' warn':''))),
       chip('Superheat',v.sh,flag.sh(v.sh)?'bad':''),
-      chip('Subcooling',v.sc,flag.sc(v.sc)?'bad':''),
-      v.radd>0?chip('Ref added',v.radd+' lb','bad'):''
+      chip('Subcooling',v.sc,flag.sc(v.sc)?'bad':'')
     ].join('');
     const secs=DETAIL.map(([title,fields])=>{
       const cells=fields.map(([k,lab,unit])=>{
@@ -353,7 +351,7 @@ function renderHist(docs){
         else if(k==='_dt'){if(dt==null)return'';lab=heat?'Heat rise':'Cooling split';val=dt;unit='°F';cls=heat?'hotc':'coolc'}
         if(typeof val==='boolean')val=val?'Yes':'No';
         if(val==null||val==='')return'';
-        if(k==='sh'&&flag.sh(val)||k==='sc'&&flag.sc(val)||k==='flame'&&flag.flame(val)||k==='radd'&&val>0)cls='bad';
+        if(k==='sh'&&flag.sh(val)||k==='sc'&&flag.sc(val)||k==='flame'&&flag.flame(val))cls='bad';
         return '<div class="kv"><span>'+esc(lab)+'</span><b class="'+cls+'">'+esc(val)+(unit?' '+esc(unit):'')+'</b></div>';
       }).join('');
       return cells?'<div class="dsec"><div class="dt">'+esc(title)+'</div><div class="kvg">'+cells+'</div></div>':'';
@@ -410,7 +408,6 @@ $('vform').addEventListener('submit',async e=>{
   if(!unit){say('vmsg','Open a unit ID first.','err');return}
   if(!$('date').value){say('vmsg','Date is required.','err');return}
   if(num($('ra').value)==null||num($('sa').value)==null){say('vmsg','Return and supply temps are required.','err');return}
-  if(num($('radd').value)==null){say('vmsg','Refrigerant added is required (0 if none).','err');return}
   const v={unit_id:unit,filters:$('filters').checked,watch:$('watch').checked};
   VF.forEach(k=>{const x=$(k).value.trim();v[k]=NUM.has(k)?num(x):(x||null)});
   $('vsave').disabled=true;
@@ -424,7 +421,7 @@ $('vform').addEventListener('submit',async e=>{
     }
     const {error}=await db.from('visits').insert(v);if(error)throw error;
     VF.forEach(k=>{if(!['date','reason','rtype'].includes(k))$(k).value=''});
-    $('radd').value='0';$('filters').checked=false;shAuto=scAuto=riseAuto=true;updDT();updWDT();updPT();
+    $('filters').checked=false;shAuto=scAuto=riseAuto=true;updDT();updWDT();updPT();
     say('vmsg','Visit saved.','ok');
     openUnit(unit);
   }catch(err){say('vmsg','Save failed ('+errTxt(err)+').','err')}
